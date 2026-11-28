@@ -8,7 +8,8 @@
   :root { --bg:#fdf8f2; --card:#fff; --ink:#2b2118; --muted:#7a6a5c; --accent:#c2410c; --accent-soft:#fff1e6; --line:#ead9c8; }
   * { box-sizing:border-box; }
   body { margin:0; font-family: system-ui, -apple-system, "Noto Sans Kannada", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
-  .wrap { max-width:560px; margin:0 auto; padding:16px 16px 40px; min-height:100vh; }
+  /* no min-height:100vh — on iPhone Safari 100vh is taller than the visible area and forces a scroll */
+  .wrap { max-width:560px; margin:0 auto; padding:12px 16px 12px; }
   .bar { height:8px; background:var(--line); border-radius:99px; overflow:hidden; margin:8px 0 4px; }
   .bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .3s; }
   .count { font-size:13px; color:var(--muted); text-align:right; }
@@ -45,6 +46,34 @@
   .err { color:#b91c1c; font-size:14px; margin-top:10px; min-height:1em; }
   .hide { display:none !important; }
   .center { text-align:center; padding-top:60px; }
+
+  /* ---- Fit levels: the page measures the phone and steps down until the screen fits ---- */
+  /* level 2: tighter spacing */
+  body.tight .wrap { padding:6px 12px 6px; }
+  body.tight h1 { font-size:18px; margin:4px 0; }
+  body.tight h2 { font-size:16px; margin:4px 0 2px; }
+  body.tight .hint { margin:0 0 6px; }
+  body.tight .hint .kn { display:inline; margin-left:4px; }
+  body.tight .opts { gap:6px; }
+  body.tight .opt { padding:7px 10px; }
+  body.tight .grid2 .opt { padding:6px 8px; }
+  body.tight .bar { margin:2px 0; }
+  body.tight .nav { margin-top:6px; padding:6px 0; }
+  body.tight .btn { padding:10px; }
+  body.tight label.f { margin-top:10px; }
+  body.tight textarea { min-height:70px; }
+  /* level 3: icon beside the text instead of above it (saves a row per tile); text 14px minimum */
+  body.tighter .opt { font-size:14px; }
+  body.tighter .grid2 .opt { flex-direction:row; align-items:center; gap:6px; padding-right:20px; }
+  body.tighter .grid2 .opt .ic { font-size:16px; width:20px; }
+  body.tighter .wrap p { margin:4px 0; font-size:14px; }
+  /* level 4 (very small phones): language buttons side by side, hide "Question X of N" text, tighter tiles */
+  body.tiny .lang { grid-template-columns:repeat(3,1fr); }
+  body.tiny .lang .opt { flex-direction:column; align-items:center; text-align:center; padding:8px 4px; font-size:14px; gap:4px; }
+  body.tiny .count { display:none; }
+  body.tiny .opts { gap:5px; }
+  body.tiny .grid2 .opt { padding:4px 8px; }
+  body.tiny .about { margin:6px 0 !important; padding:6px 10px !important; font-size:14px !important; }
 </style>
 </head>
 <body>
@@ -247,7 +276,7 @@ function render() {
   const nav = $("#nav"), scr = $("#screen");
   $("#back").onclick = () => go(-1);
   $("#next").onclick = () => go(1);
-  if (step === -1) return renderLang();
+  if (step === -1) { renderLang(); return fit(); }
   const list = visible(), q = list[step];
   $("#top").classList.remove("hide");
   $("#fill").style.width = Math.round((step / list.length) * 100) + "%";
@@ -316,8 +345,32 @@ function render() {
     });
     scr.querySelectorAll("input[data-f], textarea[data-f]").forEach(i => i.oninput = e => { answers[i.dataset.f] = e.target.value; });
   }
+  fit();
   window.scrollTo(0, 0);
 }
+
+// Measure this phone's visible height and step down until the screen fits (no scrolling).
+// Level 0 = as designed, 1 = two-column tiles, 2 = tighter spacing, 3 = icon beside text.
+// Text never goes below 14px, so on a very small phone the last resort is a small scroll with Next pinned.
+const FIT_LEVELS = [
+  () => {},
+  () => document.querySelectorAll("#screen .opts:not(.lang):not(.scale)").forEach(o => o.children.length >= 3 && o.classList.add("grid2")),
+  () => document.body.classList.add("tight"),
+  () => document.body.classList.add("tighter"),
+  () => document.body.classList.add("tiny"),
+];
+function fit() {
+  document.body.classList.remove("tight", "tighter", "tiny");
+  const visibleH = () => (window.visualViewport ? visualViewport.height : innerHeight);
+  const fits = () => document.documentElement.scrollHeight <= visibleH() + 1;
+  for (const level of FIT_LEVELS) { level(); if (fits()) return; }
+}
+// Re-fit when the phone rotates or the window width changes — not when the keyboard opens (that would interrupt typing).
+let lastW = innerWidth;
+addEventListener("resize", () => {
+  if (innerWidth === lastW) return;
+  lastW = innerWidth; clearTimeout(fit.t); fit.t = setTimeout(render, 150);
+});
 render.skipLabel = q => { if (step < visible().length - 1) $("#next").textContent = hasAnswer(q) ? plain("next") : plain("skip"); };
 
 function renderLang() {
@@ -328,7 +381,7 @@ function renderLang() {
     <h1>MyPurohit — Should I build this?<span class="kn" style="font-size:.7em">(ಇದನ್ನು ನಾನು ಮಾಡಬೇಕೇ?)</span></h1>
     <p>Namaskara 🙏 Before I put time and money into it, I want honest answers, not polite ones. — Subrahmanya Bhat</p>
     <p class="hint">ನಮಸ್ಕಾರ 🙏 ಇದಕ್ಕೆ ಸಮಯ ಮತ್ತು ಹಣ ಹಾಕುವ ಮೊದಲು, ಸಭ್ಯ ಉತ್ತರಗಳಲ್ಲ, ನಿಜವಾದ ಉತ್ತರಗಳು ಬೇಕು.</p>
-    <div style="background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;margin:14px 0;font-size:15px">
+    <div class="about" style="background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;margin:14px 0;font-size:15px">
       <b>What is MyPurohit?</b> An app to book a trusted purohit at home, matched to your tradition — plus kundali &amp; muhurta, temple seva on your behalf, and puja kits.
       <span class="kn" style="font-size:14px;margin-top:6px"><b>MyPurohit ಎಂದರೇನು?</b> ನಿಮ್ಮ ಸಂಪ್ರದಾಯಕ್ಕೆ ಹೊಂದುವ, ನಂಬಿಕಸ್ಥ ಪುರೋಹಿತರನ್ನು ಮನೆಗೆ ಬುಕ್ ಮಾಡುವ ಆ್ಯಪ್ — ಜೊತೆಗೆ ಕುಂಡಲಿ ಮತ್ತು ಮುಹೂರ್ತ, ನಿಮ್ಮ ಪರವಾಗಿ ದೇವಸ್ಥಾನ ಸೇವೆ, ಪೂಜಾ ಕಿಟ್.</span>
     </div>
