@@ -12,14 +12,19 @@
   .bar { height:8px; background:var(--line); border-radius:99px; overflow:hidden; margin:8px 0 4px; }
   .bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .3s; }
   .count { font-size:13px; color:var(--muted); text-align:right; }
-  h1 { font-size:24px; margin:24px 0 8px; }
-  h2 { font-size:20px; line-height:1.35; margin:20px 0 4px; }
-  .kn { display:block; font-size:.85em; color:var(--muted); font-weight:normal; margin-top:2px; }
-  .hint { font-size:14px; color:var(--muted); margin:4px 0 14px; }
-  .opts { display:grid; gap:10px; }
-  .opt { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:14px; font:inherit; font-size:16px;
-         background:var(--card); border:2px solid var(--line); border-radius:14px; cursor:pointer; color:inherit; }
-  .opt .ic { font-size:24px; width:32px; text-align:center; flex:none; }
+  .wrap p { margin:8px 0; }
+  h1 { font-size:21px; margin:10px 0 6px; }
+  h2 { font-size:18px; line-height:1.3; margin:12px 0 2px; }
+  .kn { display:block; font-size:.82em; color:var(--muted); font-weight:normal; margin-top:1px; }
+  .hint { font-size:13px; color:var(--muted); margin:2px 0 10px; }
+  .opts { display:grid; gap:8px; }
+  .opt { position:relative; display:flex; align-items:center; gap:10px; width:100%; text-align:left; padding:10px 12px; font:inherit; font-size:15px; line-height:1.25;
+         background:var(--card); border:2px solid var(--line); border-radius:12px; cursor:pointer; color:inherit; }
+  .opt .ic { font-size:20px; width:26px; text-align:center; flex:none; }
+  /* 5+ options → two-column tiles so the whole list fits one phone screen */
+  .opts.grid2 { grid-template-columns:1fr 1fr; }
+  .grid2 .opt { flex-direction:column; align-items:flex-start; gap:4px; padding:8px 10px; font-size:14px; }
+  .grid2 .opt .tick { position:absolute; top:6px; right:8px; margin:0; font-size:16px; }
   .opt.on { border-color:var(--accent); background:var(--accent-soft); }
   .opt .tick { margin-left:auto; font-size:20px; color:var(--accent); visibility:hidden; }
   .opt.on .tick { visibility:visible; }
@@ -29,10 +34,10 @@
   textarea, input[type=text] { width:100%; font:inherit; font-size:16px; padding:12px; border:2px solid var(--line); border-radius:12px; background:#fff; margin-top:8px; }
   textarea { min-height:120px; }
   label.f { display:block; margin-top:18px; font-size:15px; }
-  /* Back/Next sit right under the answers, not pinned to the bottom of the phone */
-  .nav { margin-top:16px; }
+  /* Back/Next sit right under the answers; if a screen is still taller than the phone, they stick to the bottom */
+  .nav { position:sticky; bottom:0; margin-top:10px; padding:8px 0; background:var(--bg); }
   .nav .in { display:flex; gap:10px; }
-  .btn { flex:1; padding:14px; font:inherit; font-size:17px; font-weight:600; border-radius:12px; border:2px solid var(--accent); cursor:pointer; }
+  .btn { flex:1; padding:12px; font:inherit; font-size:17px; font-weight:600; border-radius:12px; border:2px solid var(--accent); cursor:pointer; }
   .btn.pri { background:var(--accent); color:#fff; }
   .btn.sec { background:transparent; color:var(--accent); flex:0 0 30%; }
   .btn:disabled { opacity:.4; cursor:not-allowed; }
@@ -99,12 +104,13 @@ const QUESTIONS = [
     en:"What was the biggest headache?",
     kn:"ಅತಿ ದೊಡ್ಡ ತೊಂದರೆ ಯಾವುದಾಗಿತ್ತು?",
     opts:[
-      { v:"Finding someone trustworthy", kn:"ನಂಬಿಕಸ್ಥರನ್ನು ಹುಡುಕುವುದು", ic:"🤝" },
-      { v:"Price was unclear or had to haggle", kn:"ಬೆಲೆ ಸ್ಪಷ್ಟವಿರಲಿಲ್ಲ ಅಥವಾ ಚೌಕಾಸಿ ಮಾಡಬೇಕಾಯಿತು", ic:"💰" },
-      { v:"Purohit followed a different tradition or sampradaya", kn:"ಪುರೋಹಿತರು ಬೇರೆ ಸಂಪ್ರದಾಯದವರಾಗಿದ್ದರು", ic:"📿" },
-      { v:"Confusion about the samagri list", kn:"ಸಾಮಗ್ರಿ ಪಟ್ಟಿಯ ಬಗ್ಗೆ ಗೊಂದಲ", ic:"🧺" },
-      { v:"Purohit came late or cancelled", kn:"ಪುರೋಹಿತರು ತಡವಾಗಿ ಬಂದರು ಅಥವಾ ರದ್ದು ಮಾಡಿದರು", ic:"⏰" },
-      { v:"Nothing, it was easy", kn:"ಏನೂ ಇಲ್ಲ, ಸುಲಭವಾಗಿತ್ತು", ic:"😊" } ] },
+      // en/kn = short label shown on screen; v = exact form text that gets sent
+      { v:"Finding someone trustworthy", en:"Finding someone trustworthy", kn:"ನಂಬಿಕಸ್ಥರನ್ನು ಹುಡುಕುವುದು", ic:"🤝" },
+      { v:"Price was unclear or had to haggle", en:"Unclear price / haggling", kn:"ಬೆಲೆ ಅಸ್ಪಷ್ಟ / ಚೌಕಾಸಿ", ic:"💰" },
+      { v:"Purohit followed a different tradition or sampradaya", en:"Different sampradaya", kn:"ಬೇರೆ ಸಂಪ್ರದಾಯ", ic:"📿" },
+      { v:"Confusion about the samagri list", en:"Samagri list confusion", kn:"ಸಾಮಗ್ರಿ ಪಟ್ಟಿ ಗೊಂದಲ", ic:"🧺" },
+      { v:"Purohit came late or cancelled", en:"Came late / cancelled", kn:"ತಡವಾಗಿ ಬಂದರು / ರದ್ದು", ic:"⏰" },
+      { v:"Nothing, it was easy", en:"Nothing, it was easy", kn:"ಏನೂ ಇಲ್ಲ, ಸುಲಭ", ic:"😊" } ] },
 
   { id:381401385, type:"single", req:true,
     en:"In the last 12 months, did you book a seva, puja or chadava at a temple without going there?",
@@ -137,25 +143,25 @@ const QUESTIONS = [
     en:"Which of these would you actually use in the next 12 months?",
     kn:"ಮುಂದಿನ 12 ತಿಂಗಳಲ್ಲಿ ಇವುಗಳಲ್ಲಿ ಯಾವುದನ್ನು ನಿಜವಾಗಿ ಬಳಸುತ್ತೀರಿ?",
     opts:[
-      { v:"Verified purohit at home, matched to my tradition", kn:"ನನ್ನ ಸಂಪ್ರದಾಯಕ್ಕೆ ಹೊಂದುವ, ಪರಿಶೀಲಿತ ಪುರೋಹಿತರು ಮನೆಗೆ", ic:"🏠" },
-      { v:"Kundali / jataka matching and muhurta", kn:"ಕುಂಡಲಿ / ಜಾತಕ ಹೊಂದಾಣಿಕೆ ಮತ್ತು ಮುಹೂರ್ತ", ic:"🔮" },
-      { v:"Wedding or upanayana purohit and arrangements", kn:"ಮದುವೆ ಅಥವಾ ಉಪನಯನಕ್ಕೆ ಪುರೋಹಿತರು ಮತ್ತು ವ್ಯವಸ್ಥೆ", ic:"💍" },
-      { v:"Seva or chadava at a temple on my behalf, with video and prasada", kn:"ನನ್ನ ಪರವಾಗಿ ದೇವಸ್ಥಾನದಲ್ಲಿ ಸೇವೆ / ಚಡಾವ, ವಿಡಿಯೋ ಮತ್ತು ಪ್ರಸಾದದೊಂದಿಗೆ", ic:"🎥" },
-      { v:"Planned temple visit: darshan, seva booking, local purohit", kn:"ಯೋಜಿತ ದೇವಸ್ಥಾನ ಭೇಟಿ: ದರ್ಶನ, ಸೇವೆ ಬುಕಿಂಗ್, ಸ್ಥಳೀಯ ಪುರೋಹಿತರು", ic:"🧭" },
-      { v:"Complete puja kit with verified samagri", kn:"ಪರಿಶೀಲಿತ ಸಾಮಗ್ರಿಯೊಂದಿಗೆ ಸಂಪೂರ್ಣ ಪೂಜಾ ಕಿಟ್", ic:"🧺" },
-      { v:"Office or corporate puja", kn:"ಕಚೇರಿ ಅಥವಾ ಕಂಪನಿ ಪೂಜೆ", ic:"🏢" },
-      { v:"None of these", kn:"ಇವು ಯಾವುದೂ ಅಲ್ಲ", ic:"➖" } ] },
+      { v:"Verified purohit at home, matched to my tradition", en:"Purohit at home", kn:"ಮನೆಗೆ ಪುರೋಹಿತರು", ic:"🏠" },
+      { v:"Kundali / jataka matching and muhurta", en:"Kundali & muhurta", kn:"ಕುಂಡಲಿ ಮತ್ತು ಮುಹೂರ್ತ", ic:"🔮" },
+      { v:"Wedding or upanayana purohit and arrangements", en:"Wedding / upanayana", kn:"ಮದುವೆ / ಉಪನಯನ", ic:"💍" },
+      { v:"Seva or chadava at a temple on my behalf, with video and prasada", en:"Temple seva for me (video + prasada)", kn:"ನನ್ನ ಪರವಾಗಿ ದೇವಸ್ಥಾನ ಸೇವೆ (ವಿಡಿಯೋ + ಪ್ರಸಾದ)", ic:"🎥" },
+      { v:"Planned temple visit: darshan, seva booking, local purohit", en:"Temple trip planning", kn:"ದೇವಸ್ಥಾನ ಯಾತ್ರೆ ಯೋಜನೆ", ic:"🧭" },
+      { v:"Complete puja kit with verified samagri", en:"Complete puja kit", kn:"ಸಂಪೂರ್ಣ ಪೂಜಾ ಕಿಟ್", ic:"🧺" },
+      { v:"Office or corporate puja", en:"Office puja", kn:"ಕಚೇರಿ ಪೂಜೆ", ic:"🏢" },
+      { v:"None of these", en:"None of these", kn:"ಇವು ಯಾವುದೂ ಅಲ್ಲ", ic:"➖" } ] },
 
   { id:2055662492, type:"multi", req:true, other:true, max:3,
     en:"What would make you trust a purohit booked online?",
     kn:"ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಬುಕ್ ಮಾಡಿದ ಪುರೋಹಿತರನ್ನು ನಂಬಲು ನಿಮಗೆ ಏನು ಬೇಕು?",
     opts:[
       { v:"Verified background", kn:"ಹಿನ್ನೆಲೆ ಪರಿಶೀಲನೆ", ic:"✅" },
-      { v:"Reviews from other families", kn:"ಬೇರೆ ಕುಟುಂಬಗಳ ವಿಮರ್ಶೆಗಳು", ic:"⭐" },
-      { v:"Matched to my sampradaya", kn:"ನನ್ನ ಸಂಪ್ರದಾಯಕ್ಕೆ ಹೊಂದಾಣಿಕೆ", ic:"📿" },
-      { v:"Fixed, transparent price", kn:"ನಿಗದಿತ, ಸ್ಪಷ್ಟ ಬೆಲೆ", ic:"🏷️" },
-      { v:"Recommended by someone I know", kn:"ಪರಿಚಯದವರ ಶಿಫಾರಸು", ic:"🗣️" },
-      { v:"Linked to a known temple or matha", kn:"ಪರಿಚಿತ ದೇವಸ್ಥಾನ ಅಥವಾ ಮಠದ ಸಂಪರ್ಕ", ic:"🛕" } ] },
+      { v:"Reviews from other families", en:"Reviews from families", kn:"ಕುಟುಂಬಗಳ ವಿಮರ್ಶೆ", ic:"⭐" },
+      { v:"Matched to my sampradaya", en:"Matches my sampradaya", kn:"ನನ್ನ ಸಂಪ್ರದಾಯ", ic:"📿" },
+      { v:"Fixed, transparent price", en:"Fixed, clear price", kn:"ನಿಗದಿತ ಬೆಲೆ", ic:"🏷️" },
+      { v:"Recommended by someone I know", en:"Someone I know recommends", kn:"ಪರಿಚಯದವರ ಶಿಫಾರಸು", ic:"🗣️" },
+      { v:"Linked to a known temple or matha", en:"Linked to temple / matha", kn:"ದೇವಸ್ಥಾನ / ಮಠದ ಸಂಪರ್ಕ", ic:"🛕" } ] },
 
   { id:1754732108, type:"single", req:true,
     en:"If MyPurohit were available, would you book through it in the next 3 months?",
@@ -223,6 +229,7 @@ let lang = null;              // "en" | "kn" | "both"
 let step = -1;                // -1 = language screen
 const answers = {};           // id -> string | string[]
 const otherText = {};         // id -> string
+let showContact = false;      // last screen: is "Stay in touch" unfolded?
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
@@ -258,7 +265,7 @@ function render() {
 
   if (q.type === "single" || q.type === "multi") {
     const opts = q.other ? [...q.opts, OTHER] : q.opts;
-    h += `<div class="opts">` + opts.map((o, i) =>
+    h += `<div class="opts ${opts.length >= 5 ? "grid2" : ""}">` + opts.map((o, i) =>
       `<button class="opt ${isOn(q, o.v) ? "on" : ""}" data-i="${i}"><span class="ic">${o.ic || ""}</span><span>${t(o.en || o.v, o.kn)}</span><span class="tick">✓</span></button>`
     ).join("") + `</div>`;
     if (q.other) h += `<input type="text" id="other" class="${isOn(q, OTHER.v) ? "" : "hide"}" placeholder="${esc(plain("otherPh"))}" value="${esc(otherText[q.id] || "")}">`;
@@ -290,7 +297,18 @@ function render() {
       if (fp) s += `<label class="f">${t(fp[0], fp[1])}<textarea data-f="${f.followupId}" id="fu">${esc(answers[f.followupId] || "")}</textarea></label>`;
       return s;
     };
-    scr.innerHTML = q.fields.map(field).join("") + `<div class="err" id="err"></div>`;
+    // "Stay in touch" stays folded behind one button until tapped (keeps the screen short)
+    const open = showContact || q.fields.some(f => f.type === "input" && answers[f.id]);
+    let inContact = false;
+    scr.innerHTML = q.fields.map(f => {
+      if (f.heading) {
+        inContact = true;
+        return open ? field(f) : `<button class="opt" id="openContact" style="margin-top:16px"><span class="ic">📞</span><span>${t("Stay in touch (optional)", "ಸಂಪರ್ಕದಲ್ಲಿರಿ (ಐಚ್ಛಿಕ)")}</span><span style="margin-left:auto">▾</span></button>`;
+      }
+      return inContact && !open ? "" : field(f);
+    }).join("") + `<div class="err" id="err"></div>`;
+    const oc = $("#openContact");
+    if (oc) oc.onclick = () => { showContact = true; const y = window.scrollY; render(); window.scrollTo(0, y); };
     scr.querySelectorAll("button[data-f]").forEach(b => b.onclick = () => {
       answers[b.dataset.f] = answers[b.dataset.f] === b.dataset.v ? "" : b.dataset.v;
       const y = window.scrollY; render(); window.scrollTo(0, y);      // keep the place on screen
