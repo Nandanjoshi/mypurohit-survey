@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyPurohit — Should I build this?</title>
+<style>
+  :root { --bg:#fdf8f2; --card:#fff; --ink:#2b2118; --muted:#7a6a5c; --accent:#c2410c; --accent-soft:#fff1e6; --line:#ead9c8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, "Noto Sans Kannada", "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:560px; margin:0 auto; padding:16px 16px 40px; min-height:100vh; }
+  .bar { height:8px; background:var(--line); border-radius:99px; overflow:hidden; margin:8px 0 4px; }
+  .bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .3s; }
+  .count { font-size:13px; color:var(--muted); text-align:right; }
+  h1 { font-size:24px; margin:24px 0 8px; }
+  h2 { font-size:20px; line-height:1.35; margin:20px 0 4px; }
+  .kn { display:block; font-size:.85em; color:var(--muted); font-weight:normal; margin-top:2px; }
+  .hint { font-size:14px; color:var(--muted); margin:4px 0 14px; }
+  .opts { display:grid; gap:10px; }
+  .opt { display:flex; align-items:center; gap:12px; width:100%; text-align:left; padding:14px; font:inherit; font-size:16px;
+         background:var(--card); border:2px solid var(--line); border-radius:14px; cursor:pointer; color:inherit; }
+  .opt .ic { font-size:24px; width:32px; text-align:center; flex:none; }
+  .opt.on { border-color:var(--accent); background:var(--accent-soft); }
+  .opt .tick { margin-left:auto; font-size:20px; color:var(--accent); visibility:hidden; }
+  .opt.on .tick { visibility:visible; }
+  .scale { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; }
+  .scale .opt { justify-content:center; font-size:20px; font-weight:600; padding:14px 0; }
+  .ends { display:flex; justify-content:space-between; font-size:13px; color:var(--muted); margin-top:8px; gap:12px; }
+  textarea, input[type=text] { width:100%; font:inherit; font-size:16px; padding:12px; border:2px solid var(--line); border-radius:12px; background:#fff; margin-top:8px; }
+  textarea { min-height:120px; }
+  label.f { display:block; margin-top:18px; font-size:15px; }
+  /* Back/Next sit right under the answers, not pinned to the bottom of the phone */
+  .nav { margin-top:16px; }
+  .nav .in { display:flex; gap:10px; }
+  .btn { flex:1; padding:14px; font:inherit; font-size:17px; font-weight:600; border-radius:12px; border:2px solid var(--accent); cursor:pointer; }
+  .btn.pri { background:var(--accent); color:#fff; }
+  .btn.sec { background:transparent; color:var(--accent); flex:0 0 30%; }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  .lang .opt { font-size:18px; }
+  .err { color:#b91c1c; font-size:14px; margin-top:10px; min-height:1em; }
+  .hide { display:none !important; }
+  .center { text-align:center; padding-top:60px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="top" class="hide"><div class="bar"><i id="fill"></i></div><div class="count" id="count"></div></div>
+  <div id="screen"></div>
+  <div class="nav" id="nav"><div class="in">
+    <button class="btn sec" id="back"></button>
+    <button class="btn pri" id="next"></button>
+  </div></div>
+</div>
+<iframe name="gf_sink" id="gf_sink" class="hide" title="submit"></iframe>
+
+<script>
+// ---- Google Form wiring (answers land in the original form's response sheet) ----
+const FORM_ACTION = "https://docs.google.com/forms/d/e/1FAIpQLSf9S0um0j_lPOZ4VXfdwBgn1IqOvGdtiz6qI0w-aZNFYygkqw/formResponse";
+const TEST_MODE = new URLSearchParams(location.search).has("test"); // ?test=1 → never sends, only logs
+
+// UI words. Kannada is a draft — have a native speaker check it.
+const UI = {
+  start:  ["Start", "ಪ್ರಾರಂಭಿಸಿ"],  next: ["Next", "ಮುಂದೆ"], back: ["Back", "ಹಿಂದೆ"],
+  skip:   ["Skip", "ಬಿಟ್ಟುಬಿಡಿ"],   submit: ["Submit", "ಕಳುಹಿಸಿ"], sending: ["Sending…", "ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…"],
+  pickMany: ["Tap all that apply", "ಅನ್ವಯಿಸುವ ಎಲ್ಲವನ್ನೂ ಆಯ್ಕೆಮಾಡಿ"],
+  pickUpTo3:["Pick up to three", "ಮೂರರವರೆಗೆ ಆಯ್ಕೆಮಾಡಿ"],
+  optional: ["Optional", "ಐಚ್ಛಿಕ"],
+  required: ["Please choose an answer", "ದಯವಿಟ್ಟು ಒಂದು ಉತ್ತರ ಆಯ್ಕೆಮಾಡಿ"],
+  otherPh:  ["Type your answer", "ನಿಮ್ಮ ಉತ್ತರ ಬರೆಯಿರಿ"],
+  otherReq: ["Please type your 'Other' answer", "ದಯವಿಟ್ಟು 'ಬೇರೆ' ಉತ್ತರ ಬರೆಯಿರಿ"],
+  q:        ["Question", "ಪ್ರಶ್ನೆ"], of: ["of", "/"],
+  thanks:   ["Thank you! 🙏", "ಧನ್ಯವಾದಗಳು! 🙏"],
+  thanksSub:["Your answers were sent.", "ನಿಮ್ಮ ಉತ್ತರಗಳು ಕಳುಹಿಸಲ್ಪಟ್ಟಿವೆ."],
+  chooseLang:["Choose your language", "ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ"],
+};
+const OTHER = { v:"__other_option__", en:"Other", kn:"ಬೇರೆ", ic:"✏️" };
+
+// v = exact option text in the Google Form (must match character for character).
+const QUESTIONS = [
+  { id:418954612, type:"single", req:true,
+    en:"How often does your family do a puja at home with a purohit?",
+    kn:"ನಿಮ್ಮ ಮನೆಯಲ್ಲಿ ಪುರೋಹಿತರೊಂದಿಗೆ ಎಷ್ಟು ಬಾರಿ ಪೂಜೆ ಮಾಡುತ್ತೀರಿ?",
+    opts:[
+      { v:"Monthly or more", kn:"ತಿಂಗಳಿಗೊಮ್ಮೆ ಅಥವಾ ಹೆಚ್ಚು", ic:"📅" },
+      { v:"A few times a year", kn:"ವರ್ಷಕ್ಕೆ ಕೆಲವು ಬಾರಿ", ic:"🗓️" },
+      { v:"Once a year", kn:"ವರ್ಷಕ್ಕೊಮ್ಮೆ", ic:"1️⃣" },
+      { v:"Rarely or never", kn:"ಅಪರೂಪ ಅಥವಾ ಎಂದಿಗೂ ಇಲ್ಲ", ic:"➖" } ] },
+
+  { id:543018185, type:"multi", req:true, other:true,
+    en:"The last time you needed a purohit, how did you find one?",
+    kn:"ಕಳೆದ ಬಾರಿ ಪುರೋಹಿತರು ಬೇಕಾದಾಗ, ಅವರನ್ನು ಹೇಗೆ ಹುಡುಕಿದಿರಿ?",
+    opts:[
+      { v:"Family or relative referral", kn:"ಕುಟುಂಬ ಅಥವಾ ಸಂಬಂಧಿಕರ ಶಿಫಾರಸು", ic:"👪" },
+      { v:"Temple office", kn:"ದೇವಸ್ಥಾನದ ಕಚೇರಿ", ic:"🛕" },
+      { v:"Neighbour or friend", kn:"ನೆರೆಹೊರೆಯವರು ಅಥವಾ ಸ್ನೇಹಿತರು", ic:"🏘️" },
+      { v:"An online app or website", kn:"ಆನ್‌ಲೈನ್ ಆ್ಯಪ್ ಅಥವಾ ವೆಬ್‌ಸೈಟ್", ic:"📱" } ] },
+
+  { id:1449041958, type:"multi", req:true, exclusive:"Nothing, it was easy",
+    en:"What was the biggest headache?",
+    kn:"ಅತಿ ದೊಡ್ಡ ತೊಂದರೆ ಯಾವುದಾಗಿತ್ತು?",
+    opts:[
+      { v:"Finding someone trustworthy", kn:"ನಂಬಿಕಸ್ಥರನ್ನು ಹುಡುಕುವುದು", ic:"🤝" },
+      { v:"Price was unclear or had to haggle", kn:"ಬೆಲೆ ಸ್ಪಷ್ಟವಿರಲಿಲ್ಲ ಅಥವಾ ಚೌಕಾಸಿ ಮಾಡಬೇಕಾಯಿತು", ic:"💰" },
+      { v:"Purohit followed a different tradition or sampradaya", kn:"ಪುರೋಹಿತರು ಬೇರೆ ಸಂಪ್ರದಾಯದವರಾಗಿದ್ದರು", ic:"📿" },
+      { v:"Confusion about the samagri list", kn:"ಸಾಮಗ್ರಿ ಪಟ್ಟಿಯ ಬಗ್ಗೆ ಗೊಂದಲ", ic:"🧺" },
+      { v:"Purohit came late or cancelled", kn:"ಪುರೋಹಿತರು ತಡವಾಗಿ ಬಂದರು ಅಥವಾ ರದ್ದು ಮಾಡಿದರು", ic:"⏰" },
+      { v:"Nothing, it was easy", kn:"ಏನೂ ಇಲ್ಲ, ಸುಲಭವಾಗಿತ್ತು", ic:"😊" } ] },
+
+  { id:381401385, type:"single", req:true,
+    en:"In the last 12 months, did you book a seva, puja or chadava at a temple without going there?",
+    kn:"ಕಳೆದ 12 ತಿಂಗಳಲ್ಲಿ, ದೇವಸ್ಥಾನಕ್ಕೆ ಹೋಗದೆ ಸೇವೆ, ಪೂಜೆ ಅಥವಾ ಚಡಾವ ಬುಕ್ ಮಾಡಿದ್ದೀರಾ?",
+    opts:[
+      { v:"Yes, through an app", kn:"ಹೌದು, ಆ್ಯಪ್ ಮೂಲಕ", ic:"📱" },
+      { v:"Yes, by calling the temple or asking a relative", kn:"ಹೌದು, ದೇವಸ್ಥಾನಕ್ಕೆ ಕರೆ ಮಾಡಿ ಅಥವಾ ಸಂಬಂಧಿಕರ ಮೂಲಕ", ic:"📞" },
+      { v:"No, but I wanted to", kn:"ಇಲ್ಲ, ಆದರೆ ಮಾಡಬೇಕೆನಿಸಿತ್ತು", ic:"🤔" },
+      { v:"No, not needed", kn:"ಇಲ್ಲ, ಅಗತ್ಯವಿರಲಿಲ್ಲ", ic:"➖" } ] },
+
+  { id:225041700, type:"single", req:true,
+    en:"Have you used apps like Sri Mandir, Vama or Utsav?",
+    kn:"Sri Mandir, Vama ಅಥವಾ Utsav ಮುಂತಾದ ಆ್ಯಪ್‌ಗಳನ್ನು ಬಳಸಿದ್ದೀರಾ?",
+    opts:[
+      { v:"Yes, and I liked it", kn:"ಹೌದು, ಇಷ್ಟವಾಯಿತು", ic:"👍" },
+      { v:"Yes, but it didn't feel authentic", kn:"ಹೌದು, ಆದರೆ ಅಸಲಿ ಎನಿಸಲಿಲ್ಲ", ic:"😐" },
+      { v:"Heard of them, never used", kn:"ಕೇಳಿದ್ದೇನೆ, ಬಳಸಿಲ್ಲ", ic:"👂" },
+      { v:"Never heard of them", kn:"ಕೇಳಿಯೇ ಇಲ್ಲ", ic:"❔" } ] },
+
+  { id:922472927, type:"single", req:true, other:true,
+    en:"For kundali or jataka matching and muhurta, who do you go to?",
+    kn:"ಕುಂಡಲಿ / ಜಾತಕ ಹೊಂದಾಣಿಕೆ ಮತ್ತು ಮುಹೂರ್ತಕ್ಕೆ ಯಾರ ಬಳಿ ಹೋಗುತ್ತೀರಿ?",
+    opts:[
+      { v:"Family jyotishi", kn:"ಕುಟುಂಬದ ಜ್ಯೋತಿಷಿ", ic:"🔮" },
+      { v:"Temple", kn:"ದೇವಸ್ಥಾನ", ic:"🛕" },
+      { v:"An online app or website", kn:"ಆನ್‌ಲೈನ್ ಆ್ಯಪ್ ಅಥವಾ ವೆಬ್‌ಸೈಟ್", ic:"📱" },
+      { v:"We don't do this", kn:"ನಾವು ಇದನ್ನು ಮಾಡುವುದಿಲ್ಲ", ic:"➖" } ] },
+
+  { id:883822380, type:"multi", req:true, exclusive:"None of these",
+    en:"Which of these would you actually use in the next 12 months?",
+    kn:"ಮುಂದಿನ 12 ತಿಂಗಳಲ್ಲಿ ಇವುಗಳಲ್ಲಿ ಯಾವುದನ್ನು ನಿಜವಾಗಿ ಬಳಸುತ್ತೀರಿ?",
+    opts:[
+      { v:"Verified purohit at home, matched to my tradition", kn:"ನನ್ನ ಸಂಪ್ರದಾಯಕ್ಕೆ ಹೊಂದುವ, ಪರಿಶೀಲಿತ ಪುರೋಹಿತರು ಮನೆಗೆ", ic:"🏠" },
+      { v:"Kundali / jataka matching and muhurta", kn:"ಕುಂಡಲಿ / ಜಾತಕ ಹೊಂದಾಣಿಕೆ ಮತ್ತು ಮುಹೂರ್ತ", ic:"🔮" },
+      { v:"Wedding or upanayana purohit and arrangements", kn:"ಮದುವೆ ಅಥವಾ ಉಪನಯನಕ್ಕೆ ಪುರೋಹಿತರು ಮತ್ತು ವ್ಯವಸ್ಥೆ", ic:"💍" },
+      { v:"Seva or chadava at a temple on my behalf, with video and prasada", kn:"ನನ್ನ ಪರವಾಗಿ ದೇವಸ್ಥಾನದಲ್ಲಿ ಸೇವೆ / ಚಡಾವ, ವಿಡಿಯೋ ಮತ್ತು ಪ್ರಸಾದದೊಂದಿಗೆ", ic:"🎥" },
+      { v:"Planned temple visit: darshan, seva booking, local purohit", kn:"ಯೋಜಿತ ದೇವಸ್ಥಾನ ಭೇಟಿ: ದರ್ಶನ, ಸೇವೆ ಬುಕಿಂಗ್, ಸ್ಥಳೀಯ ಪುರೋಹಿತರು", ic:"🧭" },
+      { v:"Complete puja kit with verified samagri", kn:"ಪರಿಶೀಲಿತ ಸಾಮಗ್ರಿಯೊಂದಿಗೆ ಸಂಪೂರ್ಣ ಪೂಜಾ ಕಿಟ್", ic:"🧺" },
+      { v:"Office or corporate puja", kn:"ಕಚೇರಿ ಅಥವಾ ಕಂಪನಿ ಪೂಜೆ", ic:"🏢" },
+      { v:"None of these", kn:"ಇವು ಯಾವುದೂ ಅಲ್ಲ", ic:"➖" } ] },
+
+  { id:2055662492, type:"multi", req:true, other:true, max:3,
+    en:"What would make you trust a purohit booked online?",
+    kn:"ಆನ್‌ಲೈನ್‌ನಲ್ಲಿ ಬುಕ್ ಮಾಡಿದ ಪುರೋಹಿತರನ್ನು ನಂಬಲು ನಿಮಗೆ ಏನು ಬೇಕು?",
+    opts:[
+      { v:"Verified background", kn:"ಹಿನ್ನೆಲೆ ಪರಿಶೀಲನೆ", ic:"✅" },
+      { v:"Reviews from other families", kn:"ಬೇರೆ ಕುಟುಂಬಗಳ ವಿಮರ್ಶೆಗಳು", ic:"⭐" },
+      { v:"Matched to my sampradaya", kn:"ನನ್ನ ಸಂಪ್ರದಾಯಕ್ಕೆ ಹೊಂದಾಣಿಕೆ", ic:"📿" },
+      { v:"Fixed, transparent price", kn:"ನಿಗದಿತ, ಸ್ಪಷ್ಟ ಬೆಲೆ", ic:"🏷️" },
+      { v:"Recommended by someone I know", kn:"ಪರಿಚಯದವರ ಶಿಫಾರಸು", ic:"🗣️" },
+      { v:"Linked to a known temple or matha", kn:"ಪರಿಚಿತ ದೇವಸ್ಥಾನ ಅಥವಾ ಮಠದ ಸಂಪರ್ಕ", ic:"🛕" } ] },
+
+  { id:1754732108, type:"single", req:true,
+    en:"If MyPurohit were available, would you book through it in the next 3 months?",
+    kn:"MyPurohit ಲಭ್ಯವಿದ್ದರೆ, ಮುಂದಿನ 3 ತಿಂಗಳಲ್ಲಿ ಇದರ ಮೂಲಕ ಬುಕ್ ಮಾಡುತ್ತೀರಾ?",
+    hintEn:"Please be blunt. A \"no\" helps more than a polite \"maybe\".",
+    hintKn:"ನೇರವಾಗಿ ಹೇಳಿ. ಸಭ್ಯ \"ಇರಬಹುದು\" ಗಿಂತ \"ಇಲ್ಲ\" ಹೆಚ್ಚು ಸಹಾಯ ಮಾಡುತ್ತದೆ.",
+    opts:[
+      { v:"Yes, definitely", kn:"ಖಂಡಿತ ಹೌದು", ic:"💯" },
+      { v:"Probably", kn:"ಬಹುಶಃ ಹೌದು", ic:"👍" },
+      { v:"Maybe", kn:"ಇರಬಹುದು", ic:"🤷" },
+      { v:"Probably not", kn:"ಬಹುಶಃ ಇಲ್ಲ", ic:"👎" },
+      { v:"No", kn:"ಇಲ್ಲ", ic:"❌" } ] },
+
+  { id:1990100574, type:"scale", req:true,
+    en:"How big a problem is finding the right purohit or puja service for families like yours?",
+    kn:"ನಿಮ್ಮಂಥ ಕುಟುಂಬಗಳಿಗೆ ಸರಿಯಾದ ಪುರೋಹಿತರು ಅಥವಾ ಪೂಜಾ ಸೇವೆ ಹುಡುಕುವುದು ಎಷ್ಟು ದೊಡ್ಡ ಸಮಸ್ಯೆ?",
+    low:["1 = Not a problem","1 = ಸಮಸ್ಯೆಯೇ ಅಲ್ಲ"], high:["10 = A huge problem","10 = ತುಂಬಾ ದೊಡ್ಡ ಸಮಸ್ಯೆ"] },
+
+  { id:786315822, type:"single", req:false,
+    en:"Does your workplace hold pujas? (Ayudha puja, Ganapathi homa, office opening, Lakshmi puja, etc.)",
+    kn:"ನಿಮ್ಮ ಕಚೇರಿಯಲ್ಲಿ ಪೂಜೆ ನಡೆಯುತ್ತದೆಯೇ? (ಆಯುಧ ಪೂಜೆ, ಗಣಪತಿ ಹೋಮ, ಕಚೇರಿ ಉದ್ಘಾಟನೆ, ಲಕ್ಷ್ಮೀ ಪೂಜೆ ಇತ್ಯಾದಿ)",
+    opts:[
+      { v:"Yes, every year", kn:"ಹೌದು, ಪ್ರತಿ ವರ್ಷ", ic:"🏢" },
+      { v:"Yes, once in a while", kn:"ಹೌದು, ಆಗಾಗ", ic:"🔁" },
+      { v:"No", kn:"ಇಲ್ಲ", ic:"➖" },
+      { v:"I’m not sure", kn:"ಗೊತ್ತಿಲ್ಲ", ic:"❔" },
+      { v:"I’m not working at a company right now", kn:"ಈಗ ಕಂಪನಿಯಲ್ಲಿ ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ", ic:"🏠" } ] },
+
+  // Only asked if the office question above says yes / not sure (merges the two office questions).
+  { id:1532743310, type:"single", req:false,
+    showIf: a => ["Yes, every year","Yes, once in a while","I’m not sure"].includes(a[786315822]),
+    en:"For pujas at your office, would you use MyPurohit or refer it to your company?",
+    kn:"ಕಚೇರಿ ಪೂಜೆಗಳಿಗೆ MyPurohit ಬಳಸುತ್ತೀರಾ ಅಥವಾ ನಿಮ್ಮ ಕಂಪನಿಗೆ ಶಿಫಾರಸು ಮಾಡುತ್ತೀರಾ?",
+    opts:[
+      { v:"Yes, I would book it myself", kn:"ಹೌದು, ನಾನೇ ಬುಕ್ ಮಾಡುತ್ತೇನೆ", ic:"🙋" },
+      { v:"Yes, I would refer it to our HR / admin team", kn:"ಹೌದು, HR / ಅಡ್ಮಿನ್ ತಂಡಕ್ಕೆ ಶಿಫಾರಸು ಮಾಡುತ್ತೇನೆ", ic:"📨" },
+      { v:"Maybe, depends on price and trust", kn:"ಇರಬಹುದು, ಬೆಲೆ ಮತ್ತು ನಂಬಿಕೆಯ ಮೇಲೆ", ic:"🤷" },
+      { v:"No", kn:"ಇಲ್ಲ", ic:"❌" },
+      { v:"Not applicable", kn:"ಅನ್ವಯಿಸುವುದಿಲ್ಲ", ic:"➖" } ] },
+
+  // Last screen = "Should I build this?" + "Stay in touch", all optional.
+  { type:"final", req:false,
+    fields:[
+      // 3 taps → "Honestly: should I build this?" column.
+      // Reason box only for "changes" / "No" → "What would make this fail?" column.
+      { id:1200650201, type:"choice", big:true,
+        en:"Honestly: should I build this?", kn:"ನಿಜ ಹೇಳಿ: ಇದನ್ನು ಮಾಡಬೇಕೇ?",
+        opts:[
+          { v:"Yes, build it", kn:"ಹೌದು, ಮಾಡಿ", ic:"👍" },
+          { v:"Build it, but with some changes", kn:"ಮಾಡಿ, ಆದರೆ ಕೆಲವು ಬದಲಾವಣೆಗಳೊಂದಿಗೆ", ic:"🛠️" },
+          { v:"No, don't build it", kn:"ಬೇಡ, ಮಾಡಬೇಡಿ", ic:"✋" } ],
+        followupId:1087061827, followup:{
+          "Build it, but with some changes": ["What would you change?", "ಏನು ಬದಲಾಯಿಸುತ್ತೀರಿ?"],
+          "No, don't build it": ["Why not? What would make it fail?", "ಯಾಕೆ ಬೇಡ? ಯಾವುದರಿಂದ ಇದು ವಿಫಲವಾಗಬಹುದು?"] } },
+      { heading:true, en:"Stay in touch", kn:"ಸಂಪರ್ಕದಲ್ಲಿರಿ" },
+      { id:1048905684, type:"input", en:"Your name", kn:"ನಿಮ್ಮ ಹೆಸರು" },
+      { id:1224994957, type:"choice", cols:2, en:"Can I call you for 10 minutes to go deeper?", kn:"ಹೆಚ್ಚು ತಿಳಿಯಲು 10 ನಿಮಿಷ ಕರೆ ಮಾಡಬಹುದೇ?",
+        opts:[ { v:"Yes", kn:"ಹೌದು" }, { v:"No", kn:"ಇಲ್ಲ" } ] },
+      { id:2000251432, type:"input", en:"Your phone or email, if you want early access or a call back", kn:"ಮೊದಲ ಪ್ರವೇಶ ಅಥವಾ ಮರುಕರೆ ಬೇಕಿದ್ದರೆ, ನಿಮ್ಮ ಫೋನ್ ಅಥವಾ ಇಮೇಲ್" },
+      { id:1088982377, type:"input", en:"Know a purohit, jyotishi, temple trustee or HR / admin head I should talk to? (Name and phone)", kn:"ನಾನು ಮಾತನಾಡಬೇಕಾದ ಪುರೋಹಿತರು, ಜ್ಯೋತಿಷಿ, ದೇವಸ್ಥಾನ ಟ್ರಸ್ಟಿ ಅಥವಾ HR / ಅಡ್ಮಿನ್ ಮುಖ್ಯಸ್ಥರು ಗೊತ್ತೇ? (ಹೆಸರು ಮತ್ತು ಫೋನ್)" } ] },
+];
+
+// ---- state ----
+let lang = null;              // "en" | "kn" | "both"
+let step = -1;                // -1 = language screen
+const answers = {};           // id -> string | string[]
+const otherText = {};         // id -> string
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;" }[c]));
+// Render a bilingual pair according to the chosen language.
+function t(en, kn) {
+  if (lang === "kn") return esc(kn || en);
+  if (lang === "both" && kn) return `${esc(en)}<span class="kn">(${esc(kn)})</span>`;
+  return esc(en);
+}
+const w = k => t(UI[k][0], UI[k][1]);
+const plain = k => lang === "kn" ? UI[k][1] : UI[k][0];   // for button labels (one line)
+const visible = () => QUESTIONS.filter(q => !q.showIf || q.showIf(answers));
+
+function render() {
+  const nav = $("#nav"), scr = $("#screen");
+  $("#back").onclick = () => go(-1);
+  $("#next").onclick = () => go(1);
+  if (step === -1) return renderLang();
+  const list = visible(), q = list[step];
+  $("#top").classList.remove("hide");
+  $("#fill").style.width = Math.round((step / list.length) * 100) + "%";
+  $("#count").textContent = `${plain("q")} ${step + 1} ${plain("of")} ${list.length}`;
+  nav.classList.remove("hide");
+  $("#back").textContent = plain("back");
+  const last = step === list.length - 1;
+  $("#next").textContent = last ? plain("submit") : (!q.req && !hasAnswer(q) ? plain("skip") : plain("next"));
+
+  let h = `<h2>${t(q.en, q.kn)}</h2>`;
+  if (q.hintEn) h += `<p class="hint">${t(q.hintEn, q.hintKn)}</p>`;
+  else if (q.max) h += `<p class="hint">${w("pickUpTo3")}</p>`;
+  else if (q.type === "multi") h += `<p class="hint">${w("pickMany")}</p>`;
+  else if (!q.req) h += `<p class="hint">${w("optional")}</p>`;
+
+  if (q.type === "single" || q.type === "multi") {
+    const opts = q.other ? [...q.opts, OTHER] : q.opts;
+    h += `<div class="opts">` + opts.map((o, i) =>
+      `<button class="opt ${isOn(q, o.v) ? "on" : ""}" data-i="${i}"><span class="ic">${o.ic || ""}</span><span>${t(o.en || o.v, o.kn)}</span><span class="tick">✓</span></button>`
+    ).join("") + `</div>`;
+    if (q.other) h += `<input type="text" id="other" class="${isOn(q, OTHER.v) ? "" : "hide"}" placeholder="${esc(plain("otherPh"))}" value="${esc(otherText[q.id] || "")}">`;
+    const fp = q.followup && q.followup.prompts[answers[q.id]];   // reason box appears once a choice is made
+    if (fp) h += `<label class="f">${t(fp[0], fp[1])}<textarea id="fu">${esc(answers[q.followup.id] || "")}</textarea></label>`;
+    scr.innerHTML = h + `<div class="err" id="err"></div>`;
+    scr.querySelectorAll(".opt").forEach(b => b.onclick = () => pick(q, opts[+b.dataset.i].v));
+    const oi = $("#other"); if (oi) oi.oninput = e => { otherText[q.id] = e.target.value; };
+    const fu = $("#fu"); if (fu) fu.oninput = e => { answers[q.followup.id] = e.target.value; };
+  } else if (q.type === "scale") {
+    h += `<div class="scale opts">` + [1,2,3,4,5,6,7,8,9,10].map(n =>
+      `<button class="opt ${answers[q.id] === String(n) ? "on" : ""}" data-n="${n}">${n}</button>`).join("") + `</div>`;
+    h += `<div class="ends"><span>${t(q.low[0], q.low[1])}</span><span style="text-align:right">${t(q.high[0], q.high[1])}</span></div>`;
+    scr.innerHTML = h + `<div class="err" id="err"></div>`;
+    scr.querySelectorAll(".opt").forEach(b => b.onclick = () => pick(q, b.dataset.n));
+  } else if (q.type === "text") {
+    scr.innerHTML = h + `<textarea id="ta">${esc(answers[q.id] || "")}</textarea>`;
+    $("#ta").oninput = e => { answers[q.id] = e.target.value; render.skipLabel(q); };
+  } else if (q.type === "final") {
+    const field = f => {
+      if (f.heading) return `<h2 style="margin-top:28px">${t(f.en, f.kn)}</h2><p class="hint">${w("optional")}</p>`;
+      if (f.type === "input") return `<label class="f">${t(f.en, f.kn)}<input type="text" data-f="${f.id}" value="${esc(answers[f.id] || "")}"></label>`;
+      // choice: tap buttons, plus a reason box that opens only for some answers
+      let s = f.big ? `<h2>${t(f.en, f.kn)}</h2><p class="hint">${w("optional")}</p>` : `<label class="f">${t(f.en, f.kn)}</label>`;
+      s += `<div class="opts" ${f.cols ? `style="grid-template-columns:repeat(${f.cols},1fr)"` : ""}>` + f.opts.map(o =>
+        `<button class="opt ${answers[f.id] === o.v ? "on" : ""}" data-f="${f.id}" data-v="${esc(o.v)}">${o.ic ? `<span class="ic">${o.ic}</span>` : ""}<span>${t(o.en || o.v, o.kn)}</span><span class="tick">✓</span></button>`
+      ).join("") + `</div>`;
+      const fp = f.followup && f.followup[answers[f.id]];
+      if (fp) s += `<label class="f">${t(fp[0], fp[1])}<textarea data-f="${f.followupId}" id="fu">${esc(answers[f.followupId] || "")}</textarea></label>`;
+      return s;
+    };
+    scr.innerHTML = q.fields.map(field).join("") + `<div class="err" id="err"></div>`;
+    scr.querySelectorAll("button[data-f]").forEach(b => b.onclick = () => {
+      answers[b.dataset.f] = answers[b.dataset.f] === b.dataset.v ? "" : b.dataset.v;
+      const y = window.scrollY; render(); window.scrollTo(0, y);      // keep the place on screen
+      if (b.dataset.f === "1200650201" && $("#fu")) $("#fu").focus();
+    });
+    scr.querySelectorAll("input[data-f], textarea[data-f]").forEach(i => i.oninput = e => { answers[i.dataset.f] = e.target.value; });
+  }
+  window.scrollTo(0, 0);
+}
+render.skipLabel = q => { if (step < visible().length - 1) $("#next").textContent = hasAnswer(q) ? plain("next") : plain("skip"); };
+
+function renderLang() {
+  $("#top").classList.add("hide");
+  $("#nav").classList.add("hide");
+  const L = [["en","English","🇬🇧"],["kn","ಕನ್ನಡ","ಕ"],["both","English + ಕನ್ನಡ","🔤"]];
+  $("#screen").innerHTML = `
+    <h1>MyPurohit — Should I build this?<span class="kn" style="font-size:.7em">(ಇದನ್ನು ನಾನು ಮಾಡಬೇಕೇ?)</span></h1>
+    <p>Namaskara 🙏 Before I put time and money into it, I want honest answers, not polite ones. — Subrahmanya Bhat</p>
+    <p class="hint">ನಮಸ್ಕಾರ 🙏 ಇದಕ್ಕೆ ಸಮಯ ಮತ್ತು ಹಣ ಹಾಕುವ ಮೊದಲು, ಸಭ್ಯ ಉತ್ತರಗಳಲ್ಲ, ನಿಜವಾದ ಉತ್ತರಗಳು ಬೇಕು.</p>
+    <div style="background:var(--accent-soft);border-left:4px solid var(--accent);border-radius:10px;padding:10px 12px;margin:14px 0;font-size:15px">
+      <b>What is MyPurohit?</b> An app to book a trusted purohit at home, matched to your tradition — plus kundali &amp; muhurta, temple seva on your behalf, and puja kits.
+      <span class="kn" style="font-size:14px;margin-top:6px"><b>MyPurohit ಎಂದರೇನು?</b> ನಿಮ್ಮ ಸಂಪ್ರದಾಯಕ್ಕೆ ಹೊಂದುವ, ನಂಬಿಕಸ್ಥ ಪುರೋಹಿತರನ್ನು ಮನೆಗೆ ಬುಕ್ ಮಾಡುವ ಆ್ಯಪ್ — ಜೊತೆಗೆ ಕುಂಡಲಿ ಮತ್ತು ಮುಹೂರ್ತ, ನಿಮ್ಮ ಪರವಾಗಿ ದೇವಸ್ಥಾನ ಸೇವೆ, ಪೂಜಾ ಕಿಟ್.</span>
+    </div>
+    <h2>Choose your language<span class="kn">(ನಿಮ್ಮ ಭಾಷೆ ಆಯ್ಕೆಮಾಡಿ)</span></h2>
+    <div class="opts lang">${L.map(([k, n, ic]) =>
+      `<button class="opt" data-l="${k}"><span class="ic">${ic}</span><span>${n}</span></button>`).join("")}</div>
+    <p class="hint" style="text-align:center;margin:16px 0 0;line-height:1.6">
+      ⏱️ Takes less than 1 minute (1 ನಿಮಿಷದೊಳಗೆ)<br>
+      🙏 Your help means a lot to us (ನಿಮ್ಮ ಸಹಾಯ ನಮಗೆ ಅಮೂಲ್ಯ)</p>`;
+  document.querySelectorAll("[data-l]").forEach(b => b.onclick = () => {
+    lang = b.dataset.l; document.documentElement.lang = lang === "kn" ? "kn" : "en"; step = 0; render(); });
+}
+
+const isOn = (q, v) => q.type === "multi" ? (answers[q.id] || []).includes(v) : answers[q.id] === v;
+function hasAnswer(q) {
+  const a = answers[q.id];
+  return Array.isArray(a) ? a.length > 0 : !!(a && String(a).trim());
+}
+
+function pick(q, v) {
+  if (q.type === "multi") {
+    let a = answers[q.id] || [];
+    if (a.includes(v)) a = a.filter(x => x !== v);
+    else if (v === q.exclusive) a = [v];                 // "None"/"Nothing" clears the rest
+    else {
+      a = a.filter(x => x !== q.exclusive);
+      if (q.max && a.length >= q.max) { $("#err").innerHTML = w("pickUpTo3"); return; }
+      a = [...a, v];
+    }
+    answers[q.id] = a;
+    render();
+    if (v === OTHER.v && isOn(q, v)) $("#other").focus();
+  } else {
+    answers[q.id] = (!q.req && answers[q.id] === v) ? "" : v;   // tap again to clear an optional answer
+    render();
+    if (v === OTHER.v) { $("#other").focus(); return; }
+    if (q.followup) { if ($("#fu")) $("#fu").focus(); return; } // stay so they can add a reason
+    if (answers[q.id]) setTimeout(() => go(1), 280);         // auto-next on single choice
+  }
+}
+
+function validate(q) {
+  if (q.req && !hasAnswer(q)) return "required";
+  if (q.other && isOn(q, OTHER.v) && !(otherText[q.id] || "").trim()) return "otherReq";
+  return null;
+}
+
+function go(dir) {
+  const list = visible(), q = list[step];
+  if (dir < 0) { step = step === 0 ? -1 : step - 1; return render(); }
+  const e = validate(q);
+  if (e) { $("#err").innerHTML = w(e); return; }
+  if (step === list.length - 1) return submit();
+  step++; render();
+}
+
+// Build the exact fields Google Forms expects.
+function buildPayload() {
+  const p = [];
+  const list = visible();
+  for (const q of list) {
+    if (q.type === "final") {
+      q.fields.forEach(f => {
+        if (f.id && answers[f.id]) p.push([`entry.${f.id}`, answers[f.id]]);
+        // send the reason only if its box is showing for the chosen answer
+        if (f.followup && f.followup[answers[f.id]] && (answers[f.followupId] || "").trim())
+          p.push([`entry.${f.followupId}`, answers[f.followupId]]);
+      });
+      continue;
+    }
+    const a = answers[q.id];
+    if (!a || (Array.isArray(a) && !a.length)) continue;
+    [].concat(a).forEach(v => p.push([`entry.${q.id}`, v]));
+    if (q.other && isOn(q, OTHER.v)) p.push([`entry.${q.id}.other_option_response`, otherText[q.id] || ""]);
+    if (q.followup && (answers[q.followup.id] || "").trim()) p.push([`entry.${q.followup.id}`, answers[q.followup.id]]);
+  }
+  p.push(["fvv", "1"], ["pageHistory", "0,1,2,3,4"]);
+  return p;
+}
+
+function submit() {
+  const payload = buildPayload();
+  const btn = $("#next"); btn.disabled = true; btn.textContent = plain("sending");
+  if (TEST_MODE) { window.__lastPayload = payload; console.log("TEST MODE payload", payload); return done(); }
+  // Post through a hidden iframe: Google does not allow reading the reply from another site (CORS),
+  // so a real <form> submit is the most reliable way to deliver it.
+  const f = document.createElement("form");
+  f.method = "POST"; f.action = FORM_ACTION; f.target = "gf_sink"; f.className = "hide";
+  payload.forEach(([k, v]) => { const i = document.createElement("input"); i.type = "hidden"; i.name = k; i.value = v; f.appendChild(i); });
+  document.body.appendChild(f);
+  $("#gf_sink").onload = done;
+  f.submit();
+}
+
+function done() {
+  $("#nav").classList.add("hide");
+  $("#top").classList.add("hide");
+  $("#screen").innerHTML = `<div class="center"><h1>${w("thanks")}</h1><p>${w("thanksSub")}</p></div>`;
+}
+
+render();
+</script>
+</body>
+</html>
